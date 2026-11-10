@@ -295,8 +295,14 @@ int Surface::dequeueBuffer(android_native_buffer_t** buffer, int* fenceFd) {
     int buf = -1;
     sp<Fence> fence;
     nsecs_t now = systemTime();
+    ALOGE("DEGAS_WINDOW: DEQUEUE ENTER surface=%p size=%ux%u format=%d usage=0x%x",
+          this, reqWidth, reqHeight, static_cast<int>(reqFormat), reqUsage);
+
     status_t result = mGraphicBufferProducer->dequeueBuffer(&buf, &fence,
             reqWidth, reqHeight, reqFormat, reqUsage);
+
+    ALOGE("DEGAS_WINDOW: DEQUEUE RETURN surface=%p result=%d slot=%d",
+          this, result, buf);
     mLastDequeueDuration = systemTime() - now;
 
     if (result < 0) {
@@ -545,6 +551,51 @@ int Surface::query(int what, int* value) const {
     { // scope for the lock
         Mutex::Autolock lock(mMutex);
         switch (what) {
+            case 1000: {
+                // Legacy Marvell/Vivante EGL private window-info query.
+                // Layout inferred from GC13.25 veglGetWindowInfo:
+                // value[0] = width
+                // value[1] = height
+                // value[2] = HAL pixel format
+                if (value == nullptr) {
+                    return BAD_VALUE;
+                }
+
+                int width = 0;
+                int height = 0;
+                int format = 0;
+
+                status_t err = mGraphicBufferProducer->query(
+                        NATIVE_WINDOW_WIDTH, &width);
+                if (err != NO_ERROR) {
+                    return err;
+                }
+
+                err = mGraphicBufferProducer->query(
+                        NATIVE_WINDOW_HEIGHT, &height);
+                if (err != NO_ERROR) {
+                    return err;
+                }
+
+                if (mReqFormat) {
+                    format = static_cast<int>(mReqFormat);
+                } else {
+                    err = mGraphicBufferProducer->query(
+                            NATIVE_WINDOW_FORMAT, &format);
+                    if (err != NO_ERROR) {
+                        return err;
+                    }
+                }
+
+                value[0] = width;
+                value[1] = height;
+                value[2] = format;
+
+                ALOGE("DEGAS_COMPAT: QUERY1000 width=%d height=%d format=%d",
+                      width, height, format);
+
+                return NO_ERROR;
+            }
             case NATIVE_WINDOW_FORMAT:
                 if (mReqFormat) {
                     *value = static_cast<int>(mReqFormat);
@@ -603,7 +654,12 @@ int Surface::query(int what, int* value) const {
             }
         }
     }
-    return mGraphicBufferProducer->query(what, value);
+    int result = mGraphicBufferProducer->query(what, value);
+    if (result != NO_ERROR) {
+        ALOGE("DEGAS_WINDOW: QUERY FAILED surface=%p what=%d result=%d",
+              this, what, result);
+    }
+    return result;
 }
 
 int Surface::perform(int operation, va_list args)
@@ -683,6 +739,12 @@ int Surface::perform(int operation, va_list args)
         res = NAME_NOT_FOUND;
         break;
     }
+
+    if (res != NO_ERROR) {
+        ALOGE("DEGAS_WINDOW: PERFORM FAILED surface=%p op=%d result=%d",
+              this, operation, res);
+    }
+
     return res;
 }
 
@@ -824,6 +886,8 @@ int Surface::connect(int api, const sp<IProducerListener>& listener) {
     Mutex::Autolock lock(mMutex);
     IGraphicBufferProducer::QueueBufferOutput output;
     int err = mGraphicBufferProducer->connect(listener, api, mProducerControlledByApp, &output);
+    ALOGE("DEGAS_WINDOW: CONNECT surface=%p api=%d result=%d",
+          this, api, err);
     if (err == NO_ERROR) {
         uint32_t numPendingBuffers = 0;
         uint32_t hint = 0;

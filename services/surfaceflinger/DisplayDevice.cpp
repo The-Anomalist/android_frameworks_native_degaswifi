@@ -121,9 +121,46 @@ DisplayDevice::DisplayDevice(
         config = RenderEngine::chooseEglConfig(display, format);
 #endif
     }
+    // Temporary degaswifi EGL bring-up diagnostics.
+    int nwWidth = -1;
+    int nwHeight = -1;
+    int nwFormat = -1;
+
+    const int widthStatus =
+            window->query(window, NATIVE_WINDOW_WIDTH, &nwWidth);
+    const int heightStatus =
+            window->query(window, NATIVE_WINDOW_HEIGHT, &nwHeight);
+    const int formatStatus =
+            window->query(window, NATIVE_WINDOW_FORMAT, &nwFormat);
+
+    ALOGE("DEGAS_EGL: BEFORE create type=%d hwc=%d "
+          "native=%dx%d format=%d query_status=%d/%d/%d",
+          (int)mType, (int)mHwcDisplayId,
+          nwWidth, nwHeight, nwFormat,
+          widthStatus, heightStatus, formatStatus);
+
     eglSurface = eglCreateWindowSurface(display, config, window, NULL);
-    eglQuerySurface(display, eglSurface, EGL_WIDTH,  &mDisplayWidth);
-    eglQuerySurface(display, eglSurface, EGL_HEIGHT, &mDisplayHeight);
+
+    if (eglSurface == EGL_NO_SURFACE) {
+        const EGLint error = eglGetError();
+        ALOGE("DEGAS_EGL: CREATE FAILED error=0x%04x", error);
+    } else {
+        ALOGE("DEGAS_EGL: CREATE SUCCEEDED");
+    }
+
+    const EGLBoolean widthResult =
+            eglQuerySurface(display, eglSurface, EGL_WIDTH, &mDisplayWidth);
+    const EGLint widthError = widthResult ? EGL_SUCCESS : eglGetError();
+
+    const EGLBoolean heightResult =
+            eglQuerySurface(display, eglSurface, EGL_HEIGHT, &mDisplayHeight);
+    const EGLint heightError = heightResult ? EGL_SUCCESS : eglGetError();
+
+    ALOGE("DEGAS_EGL: QUERY width_ok=%d height_ok=%d "
+          "width=%d height=%d errors=0x%04x/0x%04x",
+          widthResult, heightResult,
+          mDisplayWidth, mDisplayHeight,
+          widthError, heightError);
 
     // Make sure that composition can never be stalled by a virtual display
     // consumer that isn't processing buffers fast enough. We have to do this

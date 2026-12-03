@@ -295,16 +295,10 @@ int Surface::dequeueBuffer(android_native_buffer_t** buffer, int* fenceFd) {
     int buf = -1;
     sp<Fence> fence;
     nsecs_t now = systemTime();
-    ALOGE("DEGAS_WINDOW: DEQUEUE ENTER surface=%p size=%ux%u format=%d usage=0x%x",
-          this, reqWidth, reqHeight, static_cast<int>(reqFormat), reqUsage);
-
     status_t result = mGraphicBufferProducer->dequeueBuffer(&buf, &fence,
             reqWidth, reqHeight, reqFormat, reqUsage);
 
-    ALOGE("DEGAS_WINDOW: DEQUEUE RETURN surface=%p result=%d slot=%d",
-          this, result, buf);
     mLastDequeueDuration = systemTime() - now;
-
     if (result < 0) {
         ALOGV("dequeueBuffer: IGraphicBufferProducer::dequeueBuffer"
                 "(%d, %d, %d, %d) failed: %d", reqWidth, reqHeight, reqFormat,
@@ -351,7 +345,6 @@ int Surface::dequeueBuffer(android_native_buffer_t** buffer, int* fenceFd) {
     }
 
     *buffer = gbuf.get();
-
     if (mSharedBufferMode && mAutoRefresh) {
         mSharedBufferSlot = buf;
         mSharedBufferHasBeenQueued = false;
@@ -383,7 +376,6 @@ int Surface::cancelBuffer(android_native_buffer_t* buffer,
     }
     sp<Fence> fence(fenceFd >= 0 ? new Fence(fenceFd) : Fence::NO_FENCE);
     mGraphicBufferProducer->cancelBuffer(i, fence);
-
     if (mSharedBufferMode && mAutoRefresh && mSharedBufferSlot == i) {
         mSharedBufferHasBeenQueued = true;
     }
@@ -590,9 +582,6 @@ int Surface::query(int what, int* value) const {
                 value[0] = width;
                 value[1] = height;
                 value[2] = format;
-
-                ALOGE("DEGAS_COMPAT: QUERY1000 width=%d height=%d format=%d",
-                      width, height, format);
 
                 return NO_ERROR;
             }
@@ -1034,18 +1023,31 @@ int Surface::setBufferCount(int bufferCount)
     ALOGV("Surface::setBufferCount");
     Mutex::Autolock lock(mMutex);
 
+    int minUndequeuedBuffers = -1;
     status_t err = NO_ERROR;
     if (bufferCount == 0) {
         err = mGraphicBufferProducer->setMaxDequeuedBufferCount(1);
     } else {
-        int minUndequeuedBuffers = 0;
+        minUndequeuedBuffers = 0;
         err = mGraphicBufferProducer->query(
                 NATIVE_WINDOW_MIN_UNDEQUEUED_BUFFERS, &minUndequeuedBuffers);
         if (err == NO_ERROR) {
-            err = mGraphicBufferProducer->setMaxDequeuedBufferCount(
-                    bufferCount - minUndequeuedBuffers);
+            // DEGAS_V10_VIVANTE_COMPAT:
+            // Legacy Vivante EGL may retain three dequeued buffers.
+            // Keep this limited to the known 3-buffer/1-undequeued case.
+            if (bufferCount == 3 && minUndequeuedBuffers == 1) {
+                err = mGraphicBufferProducer->setMaxDequeuedBufferCount(3);
+                if (err != NO_ERROR) {
+                    err = mGraphicBufferProducer->setMaxDequeuedBufferCount(
+                            bufferCount - minUndequeuedBuffers);
+                }
+            } else {
+                err = mGraphicBufferProducer->setMaxDequeuedBufferCount(
+                        bufferCount - minUndequeuedBuffers);
+            }
         }
     }
+
 
     ALOGE_IF(err, "IGraphicBufferProducer::setBufferCount(%d) returned %s",
              bufferCount, strerror(-err));
@@ -1060,6 +1062,9 @@ int Surface::setMaxDequeuedBufferCount(int maxDequeuedBuffers) {
 
     status_t err = mGraphicBufferProducer->setMaxDequeuedBufferCount(
             maxDequeuedBuffers);
+    ALOGE("DEGAS_COUNT MAX surface=%p requested=%d result=%d",
+          this, maxDequeuedBuffers, err);
+
     ALOGE_IF(err, "IGraphicBufferProducer::setMaxDequeuedBufferCount(%d) "
             "returned %s", maxDequeuedBuffers, strerror(-err));
 

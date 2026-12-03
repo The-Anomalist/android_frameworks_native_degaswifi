@@ -573,14 +573,9 @@ EGLSurface eglCreateWindowSurface(  EGLDisplay dpy, EGLConfig config,
         ANativeWindow* anw = reinterpret_cast<ANativeWindow*>(window);
         anw->setSwapInterval(anw, 1);
 
-        ALOGE("DEGAS_EGL_WRAP: ENTER VENDOR create window=%p format=%d",
-              window, format);
-
         EGLSurface surface = cnx->egl.eglCreateWindowSurface(
                 iDpy, config, window, attrib_list);
 
-        ALOGE("DEGAS_EGL_WRAP: VENDOR RETURN surface=%p",
-              surface);
         if (surface != EGL_NO_SURFACE) {
             egl_surface_t* s = new egl_surface_t(dp.get(), config, window,
                     surface, cnx);

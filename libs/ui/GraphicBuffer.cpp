@@ -53,6 +53,14 @@ GraphicBuffer::GraphicBuffer()
     handle = NULL;
 }
 
+// Compatibility constructor for legacy graphics binaries.
+GraphicBuffer::GraphicBuffer(uint32_t inWidth, uint32_t inHeight,
+        PixelFormat inFormat, uint32_t inUsage)
+    : GraphicBuffer(inWidth, inHeight, inFormat, inUsage,
+            std::string("<Unknown>"))
+{
+}
+
 GraphicBuffer::GraphicBuffer(uint32_t inWidth, uint32_t inHeight,
         PixelFormat inFormat, uint32_t inUsage, std::string requestorName)
     : BASE(), mOwner(ownData), mBufferMapper(GraphicBufferMapper::get()),

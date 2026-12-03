@@ -266,8 +266,21 @@ status_t BufferQueueProducer::waitForFreeSlotThenRelock(FreeSlotCaller caller,
         // This check is only done if a buffer has already been queued
         if (mCore->mBufferHasBeenQueued &&
                 dequeuedCount >= mCore->mMaxDequeuedBufferCount) {
-            BQ_LOGE("%s: attempting to exceed the max dequeued buffer count "
-                    "(%d)", callerString, mCore->mMaxDequeuedBufferCount);
+
+            BQ_LOGE("DEGAS_BQ_LIMIT: caller=%s dequeued=%d acquired=%d "
+                    "maxDequeued=%d active=%zu queued=%zu hasQueued=%d",
+                    callerString, dequeuedCount, acquiredCount,
+                    mCore->mMaxDequeuedBufferCount,
+                    mCore->mActiveBuffers.size(), mCore->mQueue.size(),
+                    mCore->mBufferHasBeenQueued);
+
+            for (int s : mCore->mActiveBuffers) {
+                BQ_LOGE("DEGAS_BQ_SLOT: slot=%d dequeued=%d acquired=%d",
+                        s,
+                        mSlots[s].mBufferState.isDequeued(),
+                        mSlots[s].mBufferState.isAcquired());
+            }
+
             return INVALID_OPERATION;
         }
 
